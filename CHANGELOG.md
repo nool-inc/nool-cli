@@ -4,6 +4,35 @@ All notable changes to Nool are documented in this file.
 
 ## [Unreleased]
 
+## [8.0.2] - 2026-11-23
+
+Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v8.0.2
+
+### Added
+- **ARAM WASM policy ABI extensions.** Four new host capabilities, all purely additive — existing `.wasm` policy binaries are unaffected. Policies can now read line-add/delete counts and a deletion flag from the diff (previously only raw new-content bytes were available); read the intent title, `--why` rationale, thread and breaking-change flag (previously only an opaque hash); emit non-blocking advisory warnings without returning Deny; and correctly identify the Doctor stage as distinct from the pre-solidify seal.
+- **Language plugin `wasm_plugin` and `override_ast`.** `[[languages]]` entries in `nool.toml` now accept `wasm_plugin = "path/to/plugin.wasm"` to reference a WASM plugin directly, without requiring it to live under `plugins/`. `override_ast = true` lets a WASM plugin supply AST and validation for a built-in language while the built-in adapter continues to compute NodeIDs, preserving NodeID stability. Nool now warns when a `[[languages]]` entry silently shadows a built-in adapter.
+
+### Changed
+- **Landing queue disk floor.** `min_free_gb` for the incremental landing queue is lowered from 8 to 4. The original estimate was based on cold builds; incremental builds on a warm cache use well under 2 GB of additional disk.
+
+### Fixed
+- `propose --hunks` applied hunks onto the file as it existed at propose time, silently reverting concurrent changes to the same file that landed in between. The seal now refuses if the base content has drifted and the agent must re-propose.
+- A multi-language bundle chose a deleted file as the validation primary, running only the wrong language's driver and sealing the change as "Unchecked". Deleted files are no longer eligible as primary; the dominant language by file count wins when the primary is otherwise ambiguous.
+- A bundle containing `Cargo.toml` alongside non-Rust files now always uses the project-level isolated worktree check, regardless of which language the primary heuristic chose.
+- `nool try promote` re-validation could select tests from a crate that wasn't part of the original scope when main had landed new test files in that crate in between.
+- Multi-document YAML files all received the same NodeID, causing unrelated streams to collide and document reordering to go undetected.
+- Embedded C/C++ integrity checks ignored `compile_commands.json` and fell back to a plain `clang -fsyntax-only` invocation, omitting cross-compiler paths and include flags. The check now reads the changed file's entry from `compile_commands.json` and uses its actual compiler and flags.
+- `nool validate <id>` reported a knot validated but left its deferred state unsettled; `nool task finish --landed-knot` then refused with "awaiting deferred validation".
+- A plain `nool solidify` dropped a candidate awaiting approval, orphaning the approval already given and forcing a new approval request on the next propose.
+- The Stop hook demanded a session re-propose files whose changes had already landed, incorrectly comparing the session's edits against another session's uncommitted work.
+- Generated acceptance-criteria checks used `python` instead of `python3`, causing Python goals to fail on every machine that has only `python3` on `PATH`.
+- After a plan step landed mid-session, `goal_complete`'s checkpoint step failed forever with "No Git worktree changes found". A checkpoint with nothing new since the last landed step now passes.
+- Attestation knots were occasionally miscounted by `nool status` and listed by `nool log` as changes rather than annotations. Affected ledgers are repaired on first open.
+- `nool admin plugin install` could not land the installed WASM binary in the same knot as its manifest because installed policy binaries were git-ignored.
+
+### Docs
+- Embedded C reification constraints documented: `compile_commands.json` lookup behaviour, cross-compiler pass-through, and known limitations for in-source CMake projects without a generated build directory.
+
 ## [7.30.0] - 2026-11-17
 
 Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v7.30.0

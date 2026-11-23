@@ -1,6 +1,6 @@
 # Nool Commands Reference
 
-**Version**: 7.30.0
+**Version**: 8.0.2
 
 This document is a command reference for the Nool CLI, organized by skill category. For narrative guidance, see the companion `SKILL.md`.
 
@@ -25,8 +25,18 @@ Initialize a new Nool ledger and generate an identity key.
 
 ### `nool migrate`
 Move Nool files from legacy/previous-version locations (root-level `nool.db`/`knots.redb`, `.claude/nool.db`, in-project license keys) into the current canonical layout.
+A format-1 repository (a `[bridge]` table without `format`) is moved by `nool migrate` to git projection format 2 by landing `[bridge] format = 2` in `nool.toml` as one config knot, alone. History is not rewritten. A tree on a newer format than the binary is refused with "upgrade nool".
 - `--dry-run`: show what would be migrated without changing anything.
-- `-y, --yes`: skip the confirmation prompt.
+- `-y, --yes`: skip the confirmation prompt, and flip over writers below the format-2 release.
+- `--allow-unresolved`: flip even though landed by-reference content resolves from no source (`nool doctor`). `--yes` never overrides that refusal.
+- `--pr`: land the flip on branch `nool/format-2`, push it and open a pull request (automatic when GitHub reports the default branch protected).
+- `nool migrate status`: the repository's format, the format this binary writes, and the legacy carrier files still in the tree.
+
+### `nool carrier show <file|commit|knot>`
+Decode one knot carrier (`.nool/carriers/<id>.knot`, which is whitened, or a legacy `.nool/knot.bin`) and print its knot id, layout, payload kind and manifest.
+
+### `nool carrier introduced <rev>...`
+Print `<commit> <knot id>` for each knot carrier a commit introduces (one no parent holds, in either layout): the commit's Nool landing. A forge merge, a raw commit or a frozen legacy file prints nothing. CI's attest workflow uses it.
 
 ### `nool rewind`
 Rewind workspace state to a previous Knot or Intent checkpoint.
@@ -230,6 +240,7 @@ Manage the Git bridge and large-file storage.
 - `nool bridge lfs init` / `nool bridge lfs track <pattern>` / `nool bridge lfs status`: git-lfs for large files.
 - `nool bridge reindex`: fill the ledger's commit-to-knot index from the mirror pointer's history, the legacy per-knot refs and the detached chains, once. Lookups (`bisect`, `try`, `compare`) answer from the index afterwards instead of walking history. Run it after upgrading a repository that predates the index, or after `recover-ledger`.
 - `nool bridge adopt [oids…]`: adopt the commits on this branch that carry no knot (plain git, a web merge, a bot) as one knot tagged `nool:foreign:<oid>` per commit, so they enter the DAG. With ids, they must name every foreign commit on the branch.
+- `nool bridge retire-legacy-carrier [--dry-run] [--force]`: on a format-2 branch, land `[bridge] legacy_carrier = "retired"` as one config knot; that commit and every landing after it drop the frozen `.nool/knot.bin` and `.nool/manifest.toon`. History keeps them and stays readable. Refuses while a branch the current one does not reach still writes the legacy layout, unless `--force`.
 - `nool bridge prune-knot-refs`: delete `refs/knots/*` refs whose commit the mirror branch already carries. Branch knots no longer mint a ref each (one ref per commit made every push, fetch and hook run scale with history); detached knots keep theirs. Lists by default; `--apply` deletes locally, `--remote` also on that remote.
 
 **The mirror layout (7.1.x).** Each branch owns its pointer `refs/nool/mirror/<branch>`, moved in the same ref transaction as the solidify commit; `refs/nool/git-mirror` remains a read-only alias of the default branch. Detached knots (attestations) append to per-writer chains `refs/nool/detached/<writer>`. `nool push` sends the checked-out branch, then its pointer, then the legacy refs and chains as separate atomic groups; `nool pull` ingests incrementally from the recorded tip.
@@ -260,6 +271,13 @@ How often each gate blocked a change, and how often a change passed it the first
 - A *landing* is one agent's attempts at one change: proposes on overlapping paths until it seals or goes quiet for 24 hours. A gate's *first run* is the earliest time it evaluated the landing.
 - `--since <30m|12h|7d>` (default `30d`), `--gate <name>` or a prefix such as `policy:*`, `--json`.
 - The same numbers are under `gates` in `nool insights` and at `/api/gates` in `nool console`, and the hub org rollup sums `gate.<id>.blocks|landings|first_run_passes` across repositories.
+
+### `nool policy test`
+Run the configured policy chain (DSL rules and WASM policies under `[aram] policies_path`) and print each policy's verdict: `allow`, `deny`, `warn`, `error`, `not-applicable` or `unverifiable`.
+- Default: every uncommitted file in the working tree, one at a time (a symlink as its target, a nested repository skipped); exit 1 on any `deny` or `error` verdict or a file that cannot be read, after evaluating the rest.
+- `--range <base>..<tip>` (or one knot id / git revision): landed knots, references resolved to their content.
+- `--fixtures <dir>`: each `*.toml` is one case: `path`, `content` or `content_file` (relative to the fixture), optional `stage`, and `[expect]` mapping a policy id to the verdict it must reach. Exit 1 when any expectation is not met.
+- `--policy <id>`, `--stage <stage>`, `--json`. Policies over the edition's policy limit are listed as not loaded.
 
 ### `nool verify`
 Run structural invariants against the current or planned state.
@@ -341,6 +359,9 @@ Link existing history to intent or thread metadata. `-i, --intent`, `-t, --threa
 
 ### `nool pluck <thread_name>`
 Remove a thread from the active timeline while retaining history.
+
+### `nool backport <knot>`
+Re-land a landed knot's change on the checked-out branch (a release fix on the default branch, or the reverse) as a new knot tagged `backport-of:<knot id>`. The change is merged 3-way into HEAD; a conflict leaves diff3 markers (exit 3): resolve them, then `nool backport --continue`, or `--abort`. A change the branch already holds is reported as already present and nothing lands. `--intent`, `--why`, `--fast`, `--detach` pass to the landing `propose`.
 
 ### `nool rewind`
 Rewind workspace state (see §1).
@@ -446,7 +467,7 @@ Show evidence for why a transition was accepted or rejected.
 
 ### `nool attest`
 Record or inspect verification attestations — signed verdicts (tests, scans, reviews) about a knot. An attestation is exported ref-only: it is never a commit on the branch, and travels on this writer's `refs/nool/detached/<writer>` chain.
-- `nool attest record --checker <who> --assertion <what> --verdict <pass|fail|error>`: mint one. Target with `--target <knot>` or `--from-head` (reads `.nool/knot.bin`, so CI needs no ledger). `--scope <check|selected|full>`, `--detail <text>`, `--evidence <file.json>` (stored locally, referenced by hash), `--environment <local|ci|...>`, `--push <remote>`.
+- `nool attest record --checker <who> --assertion <what> --verdict <pass|fail|error>`: mint one. Target with `--target <knot>` or `--from-head` (reads the knot carrier HEAD's commit introduced, `.nool/carriers/<id>.knot` or `.nool/knot.bin`, so CI needs no ledger). `--scope <check|selected|full>`, `--detail <text>`, `--evidence <file.json>` (stored locally, referenced by hash), `--environment <local|ci|...>`, `--push <remote>`.
 - `nool attest show <knot>`: list what has been attested about a knot, with trust resolved from `[attestation] checker_keys`.
 - `nool attest obligations <knot>`: the proof-obligation matrix — which assertions the knot's touched paths require (`[attestation.obligations]`) and which are satisfied, missing, or failed. `nool push` refuses unmet obligations when `[attestation] enforce = "block"`.
 - `nool attest sweep`: move every `Done`/`InReview` task whose landed knot now carries the required trusted attestations to `VerifiedDone`.
@@ -613,7 +634,8 @@ Coordinate a polyglot workspace of nested Nool projects (Org→Dept→Team→Pro
 Manage system configuration.
 - `nool config init-governance`: scaffold a team governance config (org roles, responsibilities, controls, DSL policies) with sensible defaults and inline guidance. Prints to stdout by default; `--write` appends to `nool.toml`.
 - `nool config show`: show the effective configuration after project, workspace, and organization layers resolve.
-- `nool config explain <key>`: explain which layer an effective configuration value came from.
+- `nool config schema [--json]`: every configuration key with its type, allowed values, default, description and edition (`eval_set`, `playbook`: team; the rest community). `--json` also names the running binary's edition.
+- `nool config explain [<key>|<section>] [--json]`: where each effective value came from (`default`, `nool.toml`, `global`, `runtime`), the value landed at HEAD, and the value a landing's gates use when the landed floor raises it. No key: every key. `commit-template` keeps its own report. Secrets print as `(configured, redacted)`; a URL value keeps its scheme, host and path, with userinfo and query string redacted.
 
 **LLM judgment gating.** The `[gating]` block carries a judgment tier that can escalate a decision to a human role instead of silently blocking or allowing it: `judgment_blocking`, `judgment_tools`, `judgment_budget_usd`, `judgment_escalation_blocking`, `judgment_escalation_role`, `judgment_escalation_dir`, `judgment_retain_days`, and `judgment_backlog_limit`. Resolve a raised checkpoint with `nool steer`, or settle a whole parent→child approval chain at once with `nool steer --cascade <id> --action approve|reject`.
 
@@ -867,4 +889,4 @@ Claude Code-format skills, hooks and agent definitions, managed for `nool code` 
 
 ---
 
-*Last updated: November 17, 2026 for Nool v7.30.0*
+*Last updated: November 23, 2026 for Nool v8.0.2*

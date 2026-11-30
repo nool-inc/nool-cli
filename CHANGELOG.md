@@ -4,6 +4,16 @@ All notable changes to Nool are documented in this file.
 
 ## [Unreleased]
 
+## [8.0.4] - 2026-11-30
+
+Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v8.0.4
+
+### Added
+- **Sequential release builds for multi-target cross-compilation.** When building release binaries for multiple targets (aarch64-apple-darwin, x86_64-apple-darwin, x86_64-unknown-linux-gnu, Windows), sequential builds are faster than parallel. Parallel builds cause CPU contention, memory pressure, I/O bottlenecks, and reduced sccache hit rates. A sequential approach takes ~15-20 minutes per target vs. 2+ hours for parallel builds.
+
+### Fixed
+- **Complete version bump in Cargo.toml files.** The 8.0.3 release updated version.txt but missed the individual Cargo.toml version bumps, causing a mismatch between the released binary version (8.0.3) and repository state (8.0.2 in Cargo.toml files).
+
 ## [8.0.2] - 2026-11-23
 
 Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v8.0.2

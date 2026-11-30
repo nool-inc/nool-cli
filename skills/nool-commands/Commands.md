@@ -1,6 +1,6 @@
 # Nool Commands Reference
 
-**Version**: 8.0.2
+**Version**: 8.0.4
 
 This document is a command reference for the Nool CLI, organized by skill category. For narrative guidance, see the companion `SKILL.md`.
 
@@ -375,12 +375,14 @@ Track units of work. Lifecycle: Open → Claimed → InProgress (Blocked) → In
 - `nool task create --name "<name>" [--acceptance "<criterion>"] [--rails <paths>] [--solidify]`: create with explicit or generated draft acceptance criteria. `--rails tests/,contracts/` names paths the task's work may not touch.
 - Rails: while the task is InProgress, a bound proposal that changes a rail (or, while it has rails, a policy bundle, ruleset or CI definition) is refused at the seal (`TASK_RAILS`, exit 2), and `nool code` refuses the write before any prompt. Unlock with a trusted `rail-amended` attestation on the task from another key: `nool attest record --target <task> --checker rails --assertion rail-amended --verdict pass`. The DSL predicate `task_rails_untouched` holds a completion to the same rule.
 - A criterion without a check is a wish: `nool task start` names them, and `nool code --exec --task` refuses a task whose criteria are all manual unless `[tasks] allow_manual_criteria = true`.
-- `nool task list [--active] [--limit <n>] [--thread <epic>] [--json]` / `board` / `inbox` / `mine` / `show --id <id>`. `--active` hides Done, VerifiedDone, Cancelled and Removed tasks; `--limit` keeps the n highest-priority ones.
+- `nool task list [--active] [--limit <n>] [--thread <epic>] [--json]` / `board` / `inbox` / `mine` / `show <id>` (or `show --id <id>`). `--active` hides Done, VerifiedDone, Cancelled and Removed tasks; `--limit` keeps the n highest-priority ones.
+- `nool task list --stale`: the tasks left In Review, which hold their scope (a fleet will not run work touching it) until closed, each with the command that closes it: `finish` on its landed knot when its work landed, else `cancel`.
 - `nool task pick --id <id>`: claim. `nool task start --id <id>`: Claimed → InProgress.
 - `nool task qa --id <id>`: submit for QA review (criteria verified here).
 - `nool task finish --id <id>`: mark done (advisory unless criteria review is required).
 - `nool task verify-done --id <id> --landed-knot <knot>`: mark verified-done, from `Done` or `InReview` only, with a verification receipt against the landed knot.
-- `nool task assign`, `relate`, `block`, `cancel`, `telemetry --id <id>` (sums the `agent_run` evidence written with the task's id by `nool code --task` sessions and fleet children, plus the reviewer councils that judged it).
+- `nool task cancel <id> [<id>…] [-s]`: cancel one or several tasks; without `-s` each cancel is only staged (running it again reuses the staged one).
+- `nool task assign`, `relate`, `block`, `telemetry --id <id>` (sums the `agent_run` evidence written with the task's id by `nool code --task` sessions and fleet children, plus the reviewer councils that judged it).
 - `nool task create --thread <epic>` puts the task in an epic in its own creating knot; `nool task edit --id <id> --thread <epic>` moves it (a new name creates the epic), `--no-thread` takes it out. A task is in one epic at a time.
 - `nool task edit --id <id> [--name …] [--desc …] [--priority N] [--rails <paths>] [-s]`: change a task's name, description, priority or rails (`--rails ""` clears them) in place; its id, history, links and state are kept.
 - `nool task remove --id <id>`: drop a task from active views, keeping its auditable history.
@@ -641,8 +643,8 @@ Manage system configuration.
 
 ### `nool hooks`
 Install or uninstall the active coding-agent guard: git history-verb blocking plus session context that redirects raw git to Nool equivalents.
-- `nool hooks install`: install the guard for a supported coding agent (currently `claude`, i.e. Claude Code).
-- `nool hooks uninstall`: remove exactly what `install` added, leaving any other hooks or settings untouched.
+- `nool hooks install [--agent <claude|codex|opencode>] [--global]`: install the guard — session context (banner, leases, recalled findings, unread agent messages), raw git history-verb blocking, and the turn-end nudge — for that agent. No `--agent` installs for all three. Claude Code and Codex take a `nool hooks dispatch <Event>` entry in their hooks file; OpenCode takes a plugin module at `.opencode/plugins/nool.js` (or `~/.config/opencode/plugins/nool.js` with `--global`) that forwards OpenCode's hooks to the same dispatch. `nool init` installs the OpenCode module too when OpenCode is in use.
+- `nool hooks uninstall [--agent <claude|codex|opencode>] [--global]`: remove exactly what `install` added, leaving any other hooks, settings or a `nool.js` Nool did not write untouched.
 - `nool pr merge <branch> [--into <target>] [--remote origin] [--pr <n>] [--push]` (Team): merge a pull request's branch through Nool's `knot.bin` merge driver (which GitHub's merge button cannot run), recording both sides' knots; `.github/workflows/nool-merge-queue.yml` runs it for approved PRs labelled `nool-merge`. `--pr <n>` reads the PR's head and reviews through the GitHub API (`GITHUB_TOKEN`, else the signed-in user, else `gh auth token`) and records each approving reviewer as a forge-attested `human-approval`.
 - `nool branch new <feature|bug|hotfix|release> "<description>" [--ticket ID] [--version X.Y.Z] [--from BASE] [--no-switch]`: create a git branch named by the `[branches]` convention for its kind, from the kind's base, and switch to it.
 - `nool branch check [<name>]`: check a branch name (default: the current branch) against the conventions; exit 2 when an enforced one is broken.
@@ -686,7 +688,7 @@ Produce a compliance report (see §11).
 Inspect, replay, and troubleshoot repository state.
 - `nool debug replay <ref>`: interactive replay of a Git ref or agent run.
 - `nool debug step | diff | edit | rerun`: inspect/constrain/replay steps.
-- `nool debug blame`: find root cause (causal chain from a failure).
+- `nool debug blame <path> [--limit N]`: the knots that changed a file, newest first, with their intents. Without a path: the root cause of the current replay run (`nool debug replay` first).
 - `nool debug bisect`: binary-search which Knot introduced a regression.
 - `nool debug blast-radius <change>`: semantic blast radius and risk analysis. In a Bazel or Buck2 repository it also lists the declared rdeps targets (labelled declared; JSON `declared`) beside the inferred dependents. `--symbol <name>` (7.5.0) walks one symbol's own consumers instead of every importer of its file; `--symbol path#Name` anchors on one declaring file.
 
@@ -713,7 +715,7 @@ List supported languages and their validation status. `--check-toolchains` also 
 ### `nool visualize`
 Visualize project evolution and artifact graphs.
 - `-k, --kind <history|graph|roi|relational>` (default `history`).
-- `-f, --format <tui|html>` (default `tui`), `-o, --output <file>`.
+- `-f, --format <tui|html>` (default `tui`; without a terminal the HTML report is written instead), `-o, --output <file>`.
 
 ### `nool dag`
 Visualize the DAG.
@@ -780,7 +782,7 @@ Run a goal as a coding session on this repository (7.9.0, Community). The model 
 
 ### `nool code --fleet`: local + isolated sandbox pools
 Run the goal as a fleet (Team): a coordinator plans it into tasks that run as child sessions, land in dependency order and pass one integrated check. Full guide with diagrams: `docs/FLEET_POOLS.md`.
-- `--pool <kind[:N][,name=<n>][,model=tunnel|hub|url:<url>]>` (repeatable, placement order): `local[:N]` (this machine, try worktrees, shell jail; `N` defaults to the measured width), `local-process[:N]` (the remote protocol on this machine), `daytona[:N]` (`DAYTONA_API_KEY`), `modal[:N]` (the `modal` package; gVisor is the boundary). Cloud pools need `NOOL_SANDBOX_BUILD` (an `x86_64-unknown-linux-musl` release archive) and default to 4 slots. The fleet is as wide as its pools together, capped by `[fleet] provider_requests_per_minute`/`provider_tokens_per_minute`.
+- `--pool <kind[:N][,name=<n>][,model=inbound|tunnel|hub|url:<url>]>` (repeatable, placement order; `model=` is how a cloud pool's children reach the fleet's model gateway, default `inbound`: over the coordinator's connection to each child, no outbound network needed on the sandbox): `local[:N]` (this machine, try worktrees, shell jail; `N` defaults to the measured width), `local-process[:N]` (the remote protocol on this machine), `daytona[:N]` (`DAYTONA_API_KEY`), `modal[:N]` (the `modal` package; gVisor is the boundary). Cloud pools need `NOOL_SANDBOX_BUILD` (an `x86_64-unknown-linux-musl` release archive) and default to 4 slots. The fleet is as wide as its pools together, capped by `[fleet] provider_requests_per_minute`/`provider_tokens_per_minute`.
 - `--route <task-or-glob>=<pool>` (repeatable): pin tasks to a pool by id or scope glob (`'crates/**=big'`); a routed task waits for its pool rather than spilling. Unrouted tasks take the first pool, in `--pool` order, with a free slot.
 - `--fleet-task 'id=path[,path…][@dep,…][: description]'`, `--reviewer <model>` (`!model` can veto), `--width <n>` (local slots), `--max-iterations <n>`, `--into <branch> [--base <b>]`.
 - Operate it live with `nool fleet ps|status|ctl` (§14) or `/fleet …` in the TUI.
@@ -889,4 +891,4 @@ Claude Code-format skills, hooks and agent definitions, managed for `nool code` 
 
 ---
 
-*Last updated: November 23, 2026 for Nool v8.0.2*
+*Last updated: November 30, 2026 for Nool v8.0.4*

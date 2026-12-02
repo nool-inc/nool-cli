@@ -4,6 +4,45 @@ All notable changes to Nool are documented in this file.
 
 ## [Unreleased]
 
+## [8.0.5] - 2026-12-02
+
+Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v8.0.5
+
+### Added
+- **Parallel and batched landing validation.** Disjoint landings from one checkout can validate in isolated lanes, while compatible queued candidates share an integrity run and bisect on failure. Package-level overlap keeps builds of the same crate serial; `[landing] parallel_lanes = false` disables lanes.
+- **Adaptive landing timeouts and optional post-seal validation.** Integrity and ghost-run timeouts use recent-run percentiles with cold-rebuild headroom. Opt-in `[reification] fast_landing` seals after the integrity check and selected fast tests, then records full-run evidence after the seal; `[reification] mutation_probe_after_seal` similarly moves the mutation probe off the landing slot.
+- **MCP over HTTP.** `nool mcp --http` serves the MCP protocol at `POST /mcp` and paginated DAG views at `GET /mcp/v1/dag`.
+- **Console and workspace projection improvements.** The console derives one project at a time and releases its memory before moving on. Workspace status resolves knot content through recorded commits and bounds each project's doctor at 60 seconds.
+- **OpenCode gets the active guard, not just a passive logger.** `nool hooks install --agent opencode` (and `nool init` in a repository where OpenCode is in use) now writes `.opencode/plugins/nool.js` — a V2 plugin module — or `~/.config/opencode/plugins/nool.js` with `--global`. It forwards OpenCode's hook points to `nool hooks dispatch <Event>`, the same command the Claude Code and Codex guards register, with the same payloads and answers: `SessionStart`'s banner (golden path, status, leases, recalled findings) as a system part of every model request, `UserPromptSubmit`'s recalled findings and unread agent messages the same way, `PreToolUse` denials (raw git history verbs, pre-tool policy, emergency messages) as a refused tool call, and `Stop`'s unlanded-work nudge as one queued prompt per turn. Fail-open, as every Nool hook is; `nool hooks uninstall --agent opencode` removes only the module Nool wrote. A plain `nool hooks install` (no `--agent`) now writes the OpenCode module too, alongside the Claude Code and Codex entries; it never replaces a `nool.js` Nool did not write. Checked against OpenCode v2.4.0.
+- **A linked Jira issue can carry the task's state as an issue property.** With `[integrations] jira_issue_property = true`, every lifecycle state of a task linked to a Jira issue is also written to the issue as the `nool.task` property: the state, the task and sealing knot ids, the seal time and, on Finish and VerifyDone, the criteria counts and attributed spend. The Nool Jira app's issue panel reads it. Off by default, independent of `push_back_comments`, and best-effort: a failed write only warns.
+
+### Changed
+- **Cloud fleet pools need no outbound network to reach the model.** A cloud pool's children (`--pool daytona`, `modal`, `kubernetes`, `external`) now send their model calls back over the connection the coordinator already holds to each child's session server (`,model=inbound`, the new default when `NOOL_GATEWAY_URL` is unset). A Daytona account that lets sandboxes reach only listed hosts blocked the Cloudflare quick tunnel the default used to be, so its children failed before any model call. `,model=tunnel`, `,model=hub` and `,model=url:<url>` work as before; `cloudflared` is needed only for `model=tunnel`, and a `kubernetes` pool no longer has to name a route.
+- **Hub-hosted remote-pool fleets.** Approved remote pools can be coordinated by the hub, with exact-spec browser confirmation and a Mill JSON CLI contract for fleet creation and management.
+- **Judge pre-flight is bounded and non-duplicative.** The Claude judge makes one tool-less model turn, respects its deadline, and is not asked to deny a change because code it cannot see might not compile.
+- **Findings age with their subjects.** A finding is marked as potentially outdated when the file or entity it names changes, not only when it disappears; `nool findings --stale` lists those findings.
+- **Smaller integration-test builds.** Nool CLI's integration tests are linked into eight test binaries, reducing landing build and link time.
+
+### Fixed
+- A seal's stale-region check now includes the dependencies of dependents, matching parallel-landing admission. A change to one of those dependencies forces re-validation instead of reusing a verdict that did not include it.
+- A timed-out judge is recorded as timed out rather than treated as Ask. Driver timeouts kill their descendants, and landing lock tests tolerate descriptor inheritance during concurrent test execution.
+- Landing lanes seed files safely from a live checkout, respect isolation and build-configuration constraints, charge cold-build disk needs, and keep mutation-probe journals separate per process. A failed lane keeps its queue position and region.
+- Task and approval sidecars work with format-2 repositories: approval requests carry candidate files, task references resolve for handoffs, and `nool log` lists task and bug sidecar knots.
+- Git-based coordination discovers claims from other checkouts before granting a lease, and `discover conflicts` applies the configured branch policy. Scope values cannot smuggle extra paths through whitespace joining.
+- `nool sync <url>` handles an empty remote and configures it; auto-push reports when an unreadable working `nool.toml` caused it to be skipped.
+- Fleet tasks whose dependencies never ran remain blocked instead of being cancelled, so a rerun includes both. Fleet code applies each builder's per-run budget, and a restore within the same process cannot reuse an obsolete generation.
+- Miscellaneous CLI fixes cover `try` staging, promotion and conflict markers, task cancellation reasons, `bug update --introduced-by`, plan replay validation, workspace goal handling, Helm and air-gapped deployment pins, and safe HTML escaping in history visualization.
+- The `PreCompact` and `PostCompact` hooks failed Claude Code's validation on every compaction: they answered with a `hookSpecificOutput.hookEventName` Claude Code does not accept for those events. They now print the banner as plain text; Claude Code re-sends it through `SessionStart` (source `compact`), and `nool code` still takes it as context.
+- The Stop hook asked a session to land a file its subagent was still writing. `SubagentStart`/`SubagentStop` (run `nool hooks install` again to register the latter) now mark the subagents running, and Stop checks uncommitted files only once they have finished.
+- `nool debug blame <path>` (as the `nool code` prompts and tools tell agents to run it) was refused: blame took no path. With one it lists the knots that changed the file, newest first, with their intents.
+- `nool task show` needed `--id`; it now takes the id as an argument too.
+- `nool task cancel` takes several ids, and running it again for a task whose cancel is already staged reuses that candidate instead of queueing a duplicate.
+- `nool task list --stale` lists the tasks left In Review (which hold their scope and stop a fleet from running work that touches it), with the command that closes each; a fleet child parked on a lease past `max_park_secs` points to it.
+- `nool visualize` failed without a terminal; it now writes the HTML report instead.
+- A `limit` criterion given a number (`limit:… :: 200`) was taken as a file named `200`. It is refused with what a limit is: the files the change may touch. The `--criterion` help says so, and a criterion refused for a manual check now quotes its text and says how to fix it, since Nool numbers criteria itself.
+- Every fleet child on a sandbox pool (`local-process`, `daytona`, `modal`, `kubernetes`, `external`) failed at start with "task … cannot be bound: Task not found" in a format-2 repository: the clone a child starts from carried the branch but not the writers' chains its task rides. The clone now carries them.
+- A fleet's `cloudflared` quick tunnel kept running after the coordinator exited with a failure, on a signal, or was killed. It now stops whenever the coordinator ends.
+
 ## [8.0.4] - 2026-11-30
 
 Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v8.0.4

@@ -1,6 +1,6 @@
 # Nool Commands Reference
 
-**Version**: 8.0.4
+**Version**: 8.0.5
 
 This document is a command reference for the Nool CLI, organized by skill category. For narrative guidance, see the companion `SKILL.md`.
 
@@ -12,7 +12,7 @@ Many commands also accept `--json` for machine-readable output (e.g. `status`, `
 
 **Exit codes** (every command): `0` ok · `1` error (escalate) · `2` blocked (change the content, retry) · `3` conflict (back off, retry unchanged) · `4` unavailable (the command is in a higher edition, or this edition's lease is missing — activate or upgrade). `nool doctor` keeps its own documented codes.
 
-**Editions**: the same source builds a Community, a Team and an Enterprise `nool`. Commands marked *[Team]* or *[Enterprise]* below exist only in that edition and above; a lower edition prints the upgrade hint and exits 4, and the Team/Enterprise binaries verify a lease before running them (`nool admin account trial`, `nool admin account activate <key>`, `nool upgrade --edition team|enterprise`). Team: `agent`, `announce`, `council`, `eval`, `explore`/`inquiry`, `fleet`, `order`/`flow`, `harness`, `msg`, `persona`/`soul`, `playbook`, `pr`, `review`, `steer`, `task list-github|import-github|list-jira|import-jira|sync|export`. Enterprise: `audit`, `commit-template`, `workspace`, `admin pack|contract`, `console --serve`. `admin plugin install` is in every edition. The Aram gate loads at most 3 policies on Community and 11 on Team, counting WASM modules and DSL rules together; Enterprise has no limit.
+**Editions**: the same source builds a Community, a Team and an Enterprise `nool`. Commands marked *[Team]* or *[Enterprise]* below exist only in that edition and above; a lower edition prints the upgrade hint and exits 4, and the Team/Enterprise binaries verify a lease before running them (`nool admin account trial`, `nool admin account activate <key>`, `nool upgrade --edition team|enterprise`). Team: `agent`, `announce`, `council`, `eval`, `explore`/`inquiry`, `fleet`, `order`/`flow`, `harness`, `msg`, `persona`/`soul`, `playbook`, `pr`, `review`, `steer`, `task list-github|import-github|list-jira|import-jira|sync|export`. Enterprise: `audit`, `commit-template`, `workspace`, `admin pack`, `console --serve`. `admin plugin install` and `admin contract grant` are in every edition. The Aram gate loads at most 3 policies on Community and 11 on Team, counting WASM modules and DSL rules together; Enterprise has no limit.
 
 ---
 
@@ -56,7 +56,7 @@ Use instead: `nool thread create --name <slug> --desc "<intent>"`, then `nool ta
 ### `nool announce intent`
 Announce intent before starting work. Files a fencing lease (v7.0 "leases v2"): a `grant_seq` is assigned at grant and re-checked at `solidify`, so an expired or superseded lease is refused even if it looked valid when the work started.
 - `--intent "<description>"`: declare what you'll touch.
-- `-k, --target-nodes <ids>`: semantic paths that will be touched — this is what `discover conflicts` actually matches on; an announcement with no nodes protects nothing.
+- `-k, --target-nodes <ids>`: semantic paths that will be touched — this is what `discover conflicts` actually matches on; an announcement with no nodes protects nothing. Name each path with its own flag (or use commas): a space-joined value is refused, and so is a path whose name holds a space until it exists.
 - `--mode <exclusive|shared>`: `exclusive` (default, you're editing) or `shared` (read/review; shared holders coexist but block exclusive ones).
 - `--agent-id <id>`: coordination identity, so co-located agents on one machine aren't indistinguishable (defaults to `$NOOL_AGENT_ID`).
 - `-t, --thread <name>`: optional thread association.
@@ -94,6 +94,13 @@ Agent-to-agent messages on the local bus — the way to coordinate after `nool d
 - `nool msg inbox`: your unacknowledged messages, oldest first.
 - `nool msg ack <offset>`: acknowledge a message once its effect is durably recorded.
 
+### `nool topic` *[Team]*
+Topics on the hub: publish to one and read what others published, over one outbound connection and with no daemon. `<topic>` is the name of the thread whose chat this is.
+- `nool topic send <topic> "<text>" [--kind <kind>] [--as-agent <id>] [--workload-token <source>] [--json]`: publish a message (`--kind` defaults to `thread.message`). `--request --to <agent> [--to-key <hex>] [--deadline <dur>] [--owner <agent>] [--human <agent>]` asks a question that needs an answer within the deadline (default `30m`); unanswered, `nool handoff status` tells the thread owner, then, one deadline later, the human. `--reply-to <event_id>` answers a request.
+- `nool topic join <topic> [--after <offset> | --from-start] [--follow] [--wait <ms>] [--json]`: print what was published since this checkout last read it. `--wait` blocks until a message arrives or the time elapses (capped at 30000) and exits 3 on timeout.
+- `nool topic members <topic> [--restrict | --open] [--add <principal>]... [--remove <principal>]... [--json]`: show the member list, or (repository owners) restrict the topic to it, open it again, and add or remove members. A restricted topic is joined, read and published on by its members only.
+- `--sealed` (send/join): this client cannot encrypt or decrypt yet, so it sends no plaintext to, and refuses to read, a sealed topic.
+
 ### `nool handoff`
 Handoffs delivered to your inbox (a task offered to you by another agent).
 - `nool handoff status [event]`: handoffs you sent or received, delivered and accepted shown separately; also records new deliveries and escalates overdue offers.
@@ -129,6 +136,7 @@ Generate a candidate Knot.
 - `--bundle <files>` / `--project-root <root>`: project-level reification for compiled languages.
 - `--binary <skip|raw|lfs>`: how to handle binary files.
 - `--breaking`, `--issue <ref>`, `--test-note <note>`, `--tag <tag>`.
+- `--emergency "<reason>"`: land an emergency change (SOX itgc.cm.5) that cannot wait for approval; the reason is required. It relaxes exactly one gate, approval before landing: a `[steer]` checkpoint (pre-propose, post-propose, pre-solidify) that would file a request and wait is deferred, and its roles are owed afterwards. The knot lands with a `Nool-Emergency: <reason>` trailer, then files an `emergency` approval request about the landed knot (roles of the deferred checkpoints, else `default_count` × `approver`), pushed where `[approval] push` says, owed within `[approval] emergency_window_hours` (default 72) of landing. While that request is open inside the window, or once approved, it also discharges the knot's `human-approval` obligation at `nool push`; overdue or rejected, the obligation applies as to any knot. Everything else still applies: Aram policies, validation (`--fast` stays its own explicit opt-in), leases, task rails, `require_why`, the judgment escalation, other obligations. Approvers decide with `nool approve <request>`; the author can never approve their own (party independence).
 - `--task <id>`: bind the proposal to a task (repeatable; also `NOOL_BOUND_TASK`). A proposal is always bound to its author's InProgress tasks too; a bound task's rails are enforced at the seal (`TASK_RAILS`, exit 2).
 - `--interactive`: guided mode for beginners.
 - `--detailed`: show all affected nodes in blast-radius warnings.
@@ -147,6 +155,9 @@ Wait for a landing started with `nool propose … --detach`, which runs the prop
 
 ### `nool land status`
 Queued and running landings with position, owner, scope, wait so far and why each queued one is held, plus the budget in use on each axis and the warm toolchain daemons. `--json`. A landing whose process died is released here (its mutation-probe mutant restored) and reported `landing.refused`.
+
+### `nool land post-seal`
+Work that runs after the seal (`[reification] mutation_probe_after_seal`, `fast_landing`): each job, its knot and its verdict once done. Restarts a job whose worker ended without a result. `--json`.
 
 ### `nool solidify`
 Finalize the current candidate Knot: sign + append to the DAG, auto-mirror to Git (Bifrost).
@@ -182,6 +193,7 @@ Short-lived experiment branches; never enter the DAG until promoted.
 - `nool try rebase <name>`: merge what main changed since the branch's base into its worktree (3-way, per file) without sealing anything; conflicts are left as `diff3` markers to resolve before `promote`.
 - `nool try promote <name>`: 3-way merge into main history against the recorded base — drift on main is computed per-path; a real conflict exits 3 and leaves `diff3` markers in the worktree instead of guessing.
 - `nool try discard <name>`: discard, release the lease, and tear down the worktree.
+- `nool try reclaim`: remove the worktrees of try branches idle past `[try] reclaim_worktree_after_ms` with no live lease (their session is gone). The branches and their stashes are kept. The daemon runs this hourly.
 
 Fleets get this per task: `nool fleet plan --task id=paths --run <builder.yaml> --isolation worktree` (`--overlap parallel` orders overlapping tasks with `--after`), and `nool fleet start --isolation worktree --nodes <paths>` gives the quorum builder its own checkout, with `[harness.sandbox]`/`allowed_roots` rooted at the worktree.
 
@@ -199,14 +211,15 @@ Promote a local knot to the next saved state.
 - `-p, --push <remote>`: push to a remote after promotion.
 
 ### `nool approve <request>`
-Record a signed decision (`human-approval` attestation) on an approval request, or on a knot when no request names it. Refused when you authored the change, unless `[approval] self_approval = "labelled"` is landed: then it is recorded as a labelled self-approval, shown as `self-approved (labelled)`, and never counted as independent review by `nool audit verify` (`nool doctor` reports `SELF_APPROVAL_ENABLED`).
+Record a signed decision (`human-approval` attestation) on an approval request, or on a knot when no request names it. Refused when you authored the change, or an agent key that acts for yours did (a party link or delegation from `nool admin delegate` / `nool daemon identity`: the operator who started an agent is its party), unless `[approval] self_approval = "labelled"` is landed: then it is recorded as a labelled self-approval, shown as `self-approved (labelled)`, and never counted as independent review by `nool audit verify` (`nool doctor` reports `SELF_APPROVAL_ENABLED`).
 - `-c, --comment "<why>"` (required), `-r, --reject`, `--push <remote>` (send the decision on your chain), `--attestation "<statement>"` (needed to approve a high-risk checkpoint), `--id <id>` (the older spelling of the positional).
 
 ### `nool approval`
 Approval requests (team approval).
 - `nool approval wait <request> [--remote origin] [--timeout-secs <n>]`: report the decision (exit 0 approved, 2 rejected, 3 timeout); `nool solidify` then lands the candidate.
-- `nool approval list [--remote origin] [--json]`: every request and where it stands; "yours to decide" marks your roles.
-- `nool approval show <request> [--json]`: the rule, decisions and comments. `--hub` prints the hub's own record instead (status, decisions, viewers, the live session relay), as JSON.
+- `nool approval list [--remote origin] [--json]`: every request and where it stands; "yours to decide" marks your roles. JSON rows carry `subject_author` (the key that wrote the change) and `initiator` / `initiators`: the operator key(s) that started the agent whose key it is, read from the landed party links and delegations (`null` for an operator's own change).
+- Every JSON row (`list` and `show`) carries `emergency` (bool). An emergency request (point `emergency`, from `propose --emergency`) also carries `deadline` (RFC 3339; the landed knot's time plus the `[approval] emergency_window_hours` landed before it, so a later edit to the window moves no deadline), `deadline_hlc`, `emergency_standing` (`open`, `on_time`, `late`, `overdue`, `rejected`) and `overdue` (true once it is late or overdue); the text output prints the deadline.
+- `nool approval show <request> [--json]`: the initiator line/field as in `list`; the rule, decisions and comments. `--hub` prints the hub's own record instead (status, decisions, viewers, the live session relay), as JSON.
 - `nool approval sweep [--quiet]`: what the daemon runs after fetching: announce new requests, land approved queued candidates.
 
 ---
@@ -228,7 +241,7 @@ Merge an incoming git branch (e.g. from a PR): ingest divergent commits into can
 ### `nool daemon`
 Background synchronization daemon (signs git-mirror commits, single-instance lock).
 - `nool daemon start | stop | status`.
-- `nool daemon identity [--env]`: this terminal or agent session's own key from the daemon, the local Workload API: derived from the operator's key for the caller's user and kernel session id, which the daemon reads from the kernel. Prints the label and public key; `--env` prints `export NOOL_IDENTITY_KEY=…` for an agent's environment.
+- `nool daemon identity [--env]`: this terminal or agent session's own key from the daemon, the local Workload API: derived from the operator's key for the caller's user and kernel session id, which the daemon reads from the kernel. Prints the label and public key; `--env` prints `export NOOL_IDENTITY_KEY=…` for an agent's environment. Run inside a Nool repository it also lands the operator's signed party link for the key (once), so the operator's own approvals of that agent's changes are self-approvals there and in `nool audit verify`; its messages go to stderr.
 
 ### `nool bridge`
 Manage the Git bridge and large-file storage.
@@ -278,6 +291,27 @@ Run the configured policy chain (DSL rules and WASM policies under `[aram] polic
 - `--range <base>..<tip>` (or one knot id / git revision): landed knots, references resolved to their content.
 - `--fixtures <dir>`: each `*.toml` is one case: `path`, `content` or `content_file` (relative to the fixture), optional `stage`, and `[expect]` mapping a policy id to the verdict it must reach. Exit 1 when any expectation is not met.
 - `--policy <id>`, `--stage <stage>`, `--json`. Policies over the edition's policy limit are listed as not loaded.
+
+### `nool policy list` / `nool policy show <inv_id>`
+- `nool policy list [--severity low|medium|high|critical] [--mode blocking|warning|advisory] [--json]`: the active governance policies that will judge changes. Use before proposing to understand constraints.
+- `nool policy show <inv_id> [--json]`: detailed information about one policy (e.g. `POL-WS-001`).
+
+### `nool verify-bundle <source>`
+Verify an offline DSSE/in-toto/SLSA evidence bundle without opening `.nool`. `<source>` is a bundle JSON file or an immutable OCI reference (`oci://<registry>/<repository>@sha256:<digest>`; cross-origin credentials require an exact HTTPS origin in the comma-separated `NOOL_OCI_TRUSTED_AUTH_REALMS`).
+- `--trust-root <sha256>` (repeatable): governed SHA-256 fingerprint of an organization trust root.
+- `--artifact <file>`: artifact bytes to compare with the SLSA Statement subject.
+- `--commit-oid <sha1:<hex>|sha256:<hex>>`: require a signed gate-receipt component bound to this exact Git object ID.
+- `--json`: the verdict as JSON.
+
+### `nool break-glass` / `nool verify-break-glass`
+- `nool break-glass --commit-oid <oid> --ref-name <ref> --reason "<why>" [--expires-in-seconds <n>]`: sign a short-lived break-glass authorization for one exact publication ref update (`<oid>` is `sha1:<hex>` or `sha256:<hex>`). Lifetime defaults to 300 seconds, capped at 900.
+- `nool verify-break-glass --commit-oid <oid> --ref-name <ref> <event_file> [--json]`: verify a signed break-glass event JSON file as an admin-authorized publication exception for that exact ref update.
+
+### `nool revocation`
+Append, query, or export the locally signed revocation event ledger (default `--ledger .nool/revocations.jsonl`).
+- `nool revocation record --class compromise|operational --reason "<why>" [--knot <id>] [--receipt <sha256>] [--signer-fingerprint <hex>] [--effective-at <rfc3339>]`: append a signed, hash-chained revocation event. `--effective-at` is required for compromise records.
+- `nool revocation status --admitted-at <rfc3339> [--knot <id>] [--receipt <sha256>] [--signer-fingerprint <hex>] [--json]`: revocation state by knot, receipt, or signer at admission and publication time.
+- `nool revocation export [--out <file>]`: export the append-only ledger as the revocations component for a bundle (default `revocations.json`).
 
 ### `nool verify`
 Run structural invariants against the current or planned state.
@@ -405,7 +439,8 @@ Manage intent threads. A thread is the epic of the spine Org → Dept → Team �
 
 ### `nool bug`
 Track bugs.
-- `nool bug report | investigate | link | list | show | wont-fix | duplicate`.
+- `nool bug report | investigate | link | list | show | wont-fix | duplicate | update`.
+- `nool bug update <id> --introduced-by <knot> --solidify` — set the knot that introduced a filed bug; its id, status and history stay.
 
 ### `nool inbox`
 Show the notification inbox, including approval requests waiting for your roles.
@@ -429,6 +464,7 @@ Retrieve recorded findings for a file, thread, or topic.
 - `nool findings inbox [--limit <n>] [--json]`: pending candidates from `nool learn distill`, newest first.
 - `nool findings accept <id>` / `nool findings edit <id> [--content|--subject|--scope|--kind …]` / `nool findings reject <id> --reason "<why>"`: accept a candidate as your finding, change it first, or reject it (remembered, never proposed again).
 - `nool findings set-visibility <id> <tier> [--access …] [--agent-role …]`: re-record one of your findings under a new tier (a finding already pushed stays readable on clones that pulled it).
+- `nool findings retract <id> [--reason "<why>"] [--json]`: withdraw one of your findings with no replacement: records a signed retraction that hides it from every read. Only the finding's author or a holder of a reviewer or admin role may retract it.
 - `nool findings digest --scope <scope> [--json]`: a summary of a scope's current findings in at most 1500 characters, every claim citing its finding id; no model needed.
 
 ### `nool enrich "<query>"`
@@ -471,7 +507,7 @@ Show evidence for why a transition was accepted or rejected.
 Record or inspect verification attestations — signed verdicts (tests, scans, reviews) about a knot. An attestation is exported ref-only: it is never a commit on the branch, and travels on this writer's `refs/nool/detached/<writer>` chain.
 - `nool attest record --checker <who> --assertion <what> --verdict <pass|fail|error>`: mint one. Target with `--target <knot>` or `--from-head` (reads the knot carrier HEAD's commit introduced, `.nool/carriers/<id>.knot` or `.nool/knot.bin`, so CI needs no ledger). `--scope <check|selected|full>`, `--detail <text>`, `--evidence <file.json>` (stored locally, referenced by hash), `--environment <local|ci|...>`, `--push <remote>`.
 - `nool attest show <knot>`: list what has been attested about a knot, with trust resolved from `[attestation] checker_keys`.
-- `nool attest obligations <knot>`: the proof-obligation matrix — which assertions the knot's touched paths require (`[attestation.obligations]`) and which are satisfied, missing, or failed. `nool push` refuses unmet obligations when `[attestation] enforce = "block"`.
+- `nool attest obligations <knot>`: the proof-obligation matrix — which assertions the knot's touched paths require (`[attestation.obligations]`) and which are satisfied, missing, or failed. `nool push` refuses unmet obligations when `[attestation] enforce = "block"`. Obligations are judged at the push gate, not at the seal: a `human-approval` obligation files one approval request per unapproved knot when `nool push` meets it (warn or block, unless `[approval] on_block = "refuse"`); to ask before a change lands, add a `[steer]` point. A `sensitive_path` trigger's `paths` entry with `*` is a glob (`src/**`), any other a substring (`src/auth`); `value` is not read for it.
 - `nool attest sweep`: move every `Done`/`InReview` task whose landed knot now carries the required trusted attestations to `VerifiedDone`.
 - `nool attest wait <knot>`: block until a trusted `pass` exists, fetching from a remote between polls.
 
@@ -510,6 +546,7 @@ Produce a compliance report.
 - `nool audit verify [--from <knot>] [--to <knot>] [--since <t>] [--framework <f>] [--json] [--output <file>] [--sign-as <role>] [--destination <destination>]`: verify compliance controls over a range of knots from git history alone (a fresh clone reproduces the verdict). `--destination` (default: the landed `[publication].destination`) reports a receipt bound to another destination, or to none, as `destination_replay`. Exit 0 every scored control passed, 1 inconclusive, 2 failed.
 - `nool audit packs [--framework <f>] [--json]`: framework packs, their controls, and what in this repository claims each.
 - `nool audit steering [--json]`: role-based steering quality audit.
+- Emergency changes (`propose --emergency`): SOX `itgc.cm.5` (evidence `emergency_approval`, `applies_to = "emergency"`) covers only knots with a `Nool-Emergency:` trailer or an `emergency` request. Per knot: PASS when independent role-holders (party-based: the author, their agents and delegates never count) approved it by the deadline, the knot's landing plus the `emergency_window_hours` landed before it; FAIL when the approval came after the deadline, was rejected, or is missing once the deadline is before the range's last knot; NOT_EVALUATED while the window is still open at the range's end. A range without emergency changes leaves cm.5 NOT_APPLICABLE. `independent_approval` (cm.1, cm.3, SOC 2 CC8.1, PCI 6.5.1) judges an emergency knot by the same request: an in-window approval passes, an open one is NOT_EVALUATED, a late or missing one fails. No PCI DSS or SOC 2 control is an emergency-change control of its own.
 
 ---
 
@@ -627,6 +664,10 @@ Coordinate a polyglot workspace of nested Nool projects (Org→Dept→Team→Pro
 - `nool workspace visualize`: visualize the Org→Dept→Team→Project tree.
 - `nool workspace pull | sync`: propagate DAG changes across children in dependency order.
 - `nool workspace console`: roll-up web console (port 4002); its Card panel drills the card through `GET /api/workspace/card?node=<path>&depth=<n>`. A project's `nool console` (port 4001) has a Card tab from `GET /api/card[?epic=<name>]`.
+- `nool workspace changeset open --intent "<intent>" --member <member>=<task name>... [--json]`: open a multi-repository change set: a tracking task in the root ledger and one task per member, each tagged `changeset:<id>`.
+- `nool workspace changeset show <id> [--json]`: a change set's state and each member's state and discharges. `nool workspace changeset abandon <id> --reason "<why>"`: its tracking task moves to Cancelled with the reason; the manifest keeps its pins.
+- `nool workspace manifest show [--json]`: the current workspace manifest, the compatible revision set the root ledger pins. `nool workspace manifest advance [--changeset <id>] [--member <member>=<knot>]... [--json]`: seal the next manifest when every obligation holds (exit 3 otherwise, sealing nothing); `--changeset` pins the newest tagged knot of each member of a Ready change set.
+- `nool workspace verify [--json]`: re-check the current manifest: every pin live and every obligation discharged (exit 3 otherwise).
 
 ---
 
@@ -662,16 +703,18 @@ Validate and preview the effective enterprise commit-message template (Enterpris
 Manage account settings, plugins, and billing.
 - `nool admin account …`: licence and subscription. `activate <key>`, `trial`, `subscribe [--tier]` (open the portal), `sync --email <e>` (fetch your key from the hub with a one-time email code), `devices [--json]` (machines holding this licence's device slots), `deactivate <device-id>` (free a slot). `nool admin account billing manage|portal|status|usage|restore <email>|create|list|get|update|cancel` manages the hub subscription. Hub operators only: `issue-license --email <e> [--plan|--seats|--days …]`, `revoke-license --email <e>|--license-id <id> [--all]`, `list-licenses`.
 - `nool admin export --out <dir>`: write the hub org-replica export of this checkout's ledger (knot bytes and headers, heads, derived rows, removal records, versioned manifest); re-running at the same revision rewrites nothing.
+- `nool admin license report [--hub <url>]... [--json]`: each hub's org licence state, term, expiry and hub_id, for the renewal attestation. Reads `GET /admin/license` with the operator bearer in `NOOL_HUB_TOKEN`; hubs default to `NOOL_HUB_URL` or `[billing] hub_url`.
+- `nool admin bundle identify <path> --registry <file> [--key-file <file>] [--json]`: attribute a recovered artifact (bundle directory, binary, document or delivery archive) against the operator-only issuance registry (JSON lines, `NOOL_ISSUANCE_REGISTRY`) from its seal, embedded id and canaries; `--key-file` (`NOOL_PROVENANCE_KEY_FILE`) is the provenance key for the keyed checks. Attributed only when two layers agree and the registry's file hashes match; exits 1 otherwise. `nool admin bundle mark`: print this binary's embedded provenance mark.
 - `nool admin plugin init --plugin-type <policy|language> <name>` (scaffold a crate), `build [path] [--out <f>]` (compile to the WASM/component Nool loads), `install`, `list`, `uninstall <name> [--policy] [--force] [--no-land]`, `land` (land the policy set as it stands in the working tree; until landed only this checkout enforces it), `pin`.
 - `nool admin pack verify <path>` / `install <path> [--force]` / `list` / `uninstall <name> <version> [--force]` (Enterprise): governance packs (semver'd bundles of policies, invariants, steer points, agents and playbooks), activated through the same signed, dependency-checked path as `admin plugin install`.
-- `nool admin contract grant --role <role> [--scope <glob>] [--to <key>] [--expiry-days <n>]` (Enterprise): a signed agent-collaboration contract the Aram gate requires before an Editor/Planner mutation solidifies; without `--to` it grants this machine's own key.
+- `nool admin contract grant --role <role> [--scope <glob>] [--to <key>] [--expiry-days <n>]`: a signed agent-collaboration contract the Aram gate requires before an Editor/Planner mutation solidifies; without `--to` it grants this machine's own key.
 - `nool admin team invite <email>`: invite a teammate onto your Team subscription (refused once every seat is taken).
 - `nool admin channel create --name <name>` / `nool admin channel list`: notification channels.
 - `nool admin gc [--force]`: resource cleanup. `nool admin reconcile [--batch-size <n>]`: process the self-healing repair queue. `nool admin reindex-graph`: rebuild the entity dependency graph from the working tree. `nool admin train-dict`: deprecated no-op.
 - `nool admin team add --id <key> [--role <role>] [--scope <glob>]... [--destination <destination>]... [--expiry-days <n>]`: grant a key a role (`admin`, `approver`, `editor`, `planner`, `reviewer`, `coordinator`, `releaser`, `auditor`, `observer`, `steer:<role>`). `observer` sees hub roll-ups over its scope and satisfies no other check. `--destination https|ssh://host/owner/repo#refs/...` makes it a destination-scoped grant: under `[publication].destination` a non-admin needs one naming that destination to land changes. Enforced where the issuer is trusted (`[governance] issuer_keys`, a licence's organisation keys, or a workspace's `[workspace.governance]`). At a workspace root the one grant lands in every repository beneath it.
-- `nool admin team list`: every grant and whether it stands; at a workspace root, per repository. `nool admin team key`: this machine's public key.
+- `nool admin team list [--json]`: every grant and whether it stands; at a workspace root, per repository. `--json` (in a repository): `{anchored, grants: [{grant, subject, issuer, roles, party_link, scope, status, why}]}`; a `party-link` row is an agent key that acts for its issuer. `nool admin team key`: this machine's public key.
 - `nool admin revoke <grant-id | key> [--reason <text>]`: end a grant, or every grant of a key.
-- `nool admin delegate --to <key> [--hours <n>]`: pass this key's admin-issued editing, checking and observer grants on to another key (an agent's own key under `[identity] agents = "attested"`), same scope, at most `--hours` (24). Approving, steering, admin and release authority are never delegated; a delegate counts as this key's party for every independence rule.
+- `nool admin delegate --to <key> [--hours <n>]`: first lands a party link (a grant of no role; governed or not) recording that `<key>` acts for this key, then passes this key's admin-issued editing, checking and observer grants on to another key (an agent's own key under `[identity] agents = "attested"`), same scope, at most `--hours` (24). Approving, steering, admin and release authority are never delegated; a delegate counts as this key's party for every independence rule.
 - `nool admin plugin pin`: pin the policy set in `[aram] policies`; land `nool.toml` afterwards.
 
 ### `nool login [--hub <url>]`
@@ -726,6 +769,8 @@ Launch the interactive DAG explorer (TUI). Navigate knots, parents and payloads 
 ### `nool console`
 Launch the web console (and v5.0 control-plane API).
 - `--serve`: headless daemon (no browser). `--port <port>` (default 4001), `--token <token>`.
+- The bearer token comes from `--token <token>`, else `--token-file <path>` (first line; refused unless only the owner can read it, `chmod 600` on unix), else `NOOL_CONSOLE_TOKEN`, else a random one. `--token` and `--token-file` together are refused. `--token` shows in `ps` to every local user: a supervisor should pass `NOOL_CONSOLE_TOKEN` in the child's environment (as the desktop app does) or an owner-only file.
+- `--exit-with-parent`: stop when the process that started the console exits, so a crashed supervisor leaves no helper serving. A supervisor should also set `NOOL_CONSOLE_PARENT_PID` to its own pid, so a parent that died before the console started watching still counts. Unix polls the parent pid each second (without the variable, a console already re-parented to init exits at once); Windows waits on the parent's process handle and treats a parent it cannot open, or a pid reused by a newer process, as gone.
 
 ### `nool reify`
 Inspect bundles and validate syntax (see §17).
@@ -735,6 +780,9 @@ Render the model-facing TOON work order for an agent (see §14).
 
 ### `nool changelog`
 Show the semantic changelog (see §8).
+
+### `nool mcp`
+Run Nool's MCP server: `nool mcp [--stdio] [--http] [--host 127.0.0.1] [--port 4000] [--token <t>] [--project-root .] [--db .nool/nool.db] [--git-mirror .nool/git_mirror/]`. Stdio is the default transport for coding agents; passing `--port` selects HTTP. HTTP requests need `Authorization: Bearer <token>` and Host `127.0.0.1:<port>` or `localhost:<port>`; without `--token` a token is generated and printed to stderr.
 
 ### `nool completion <shell>`
 Generate shell completion scripts for `bash`, `zsh`, `fish`, or `powershell`.
@@ -891,4 +939,4 @@ Claude Code-format skills, hooks and agent definitions, managed for `nool code` 
 
 ---
 
-*Last updated: November 30, 2026 for Nool v8.0.4*
+*Last updated: December 2, 2026 for Nool v8.0.5*

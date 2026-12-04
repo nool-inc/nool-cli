@@ -4,6 +4,32 @@ All notable changes to Nool are documented in this file.
 
 ## [Unreleased]
 
+## [8.0.6] - 2026-12-04
+
+Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v8.0.6
+
+### Added
+- **Connectors: a ticket tracker your agents can read, and write to only with your approval.** A connector is a plugin with a `nool-connector.json` that maps a vendor's remote MCP server to five capabilities: `list`, `get`, `search`, `comment` and `transition`. `nool code connector list|check|pin|login|call` reviews, pins and signs in to one, and runs its reads. A pin in `~/.nool/connectors.lock`, signed with this machine's key, records the manifest, the server and every mapped tool's definition; any later change blocks the connector until it is pinned again. A read is used only when the vendor marks its tool read-only, unless you vouch for it with `pin --allow-unannotated`.
+- **Connector writes are planned, then approved by digest.** `nool code connector plan <name> comment|transition --arg id=<item> ...` stores the exact call without sending it. `nool code connector apply <digest>` sends that plan once. A write needs the workspace allowlist (`[workspace.policy.connectors.<name>]` with `writes`) and your own rule in `~/.nool/code.toml`, where a deny wins. In a `nool code` session, an apply asks a person in every mode, `full-auto` included, and shows the plan it will send. A chained, wildcarded or ambiguous apply line is refused, and every attempt is recorded in `~/.nool/connectors/audit.jsonl`.
+- **A Linear connector** ships in `connectors/linear/`. It maps to tools read from Linear's live server, and its writes can only add a comment to an issue or change an issue's status. `nool code connector login <name> --token-stdin` stores a personal API key, piped in, for vendors that accept one in place of the browser sign-in. It is kept in the OS credential store and sent only to that connector's server.
+- **`nool task create --external-id <platform>:<scope>:<key>`** (with `--solidify`) returns the live task that already carries the item instead of creating a duplicate, so importing the same ticket twice makes one task. Tasks tagged `okr:key-result` are left out of task selection.
+- **`nool code mcp tools <server> [--json]`** lists every tool a server offers, across all pages, with its own hints (`readOnlyHint` and the rest) and a hash of each definition. Tool calls get their own timeout, separate from the server's start-up timeout.
+- **An operator profile for `nool code acp`** (`--profile operator`), for a chat assistant that should be no more powerful than the person using it. It is offered read tools and `propose_action` only: no shell, file edit, MCP, connector or fleet tool. Each proposal reaches the client as a `_nool/action_proposed` notification for a person to approve, and it never approves a permission request on the person's behalf.
+- **Sealed topics are end-to-end encrypted (MLS, RFC 9420).** `nool topic`, `nool code` sessions and the MCP topic tools seal and open messages on the client, and the hub relays only ciphertext.
+- `nool approval list|show --json` carry an emergency change's `emergency_reason`.
+
+### Changed
+- **Results from MCP tools, resources and prompts reach the model framed as untrusted content**, so a ticket or page cannot give an agent instructions.
+- `[try] max_worktrees` defaults to 10 (was 6).
+- The judge's diff names the `Cargo.lock` package each hunk belongs to.
+- **`nool code`'s macOS desktop tools are off by default.** `app_list`, `app_open`, `mouse_action`, `keyboard_action`, `screen_capture` and `screen_read` are offered only with `[code] desktop_tools = true` in your own `~/.nool/code.toml`; a repository's `nool.toml` cannot turn them on.
+
+### Security
+- `nool code`'s desktop tools pass the model's arguments to AppleScript and Swift as data instead of writing them into the script's source, accept only known mouse actions, show the full arguments in the approval prompt, and keep screenshots in the session's spill directory.
+
+### Fixed
+- A long landing no longer loses its admission lease: propose and the seal renew it while they validate.
+
 ## [8.0.5] - 2026-12-02
 
 Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v8.0.5

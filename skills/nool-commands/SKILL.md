@@ -117,4 +117,5 @@ Undo safely with `nool plan pluck` (preview) and then `nool pluck <id>`, which i
 - Unsure of a flag? `nool <command> --help`, or the matching Commands.md section.
 - Old names still work as aliases: `soul`, `inquiry`, `flow` → `persona`, `explore`, `order`.
 - `[reification].enabled` and `[analysis].ast_enabled` in `nool.toml` toggle the integrity driver and the syntax precheck; the Aram policy gate always runs.
+- Rules your organisation requires come from policy registries: `nool policy registry check` says whether this repository carries them (Commands.md §6).
 - Release: `nool doctor --strict` → `nool checkpoint X.Y.Z`.

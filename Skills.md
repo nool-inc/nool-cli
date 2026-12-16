@@ -296,6 +296,15 @@ Run the configured policy chain (DSL rules and WASM policies under `[aram] polic
 - `nool policy list [--severity low|medium|high|critical] [--mode blocking|warning|advisory] [--json]`: the active governance policies that will judge changes. Use before proposing to understand constraints.
 - `nool policy show <inv_id> [--json]`: detailed information about one policy (e.g. `POL-WS-001`).
 
+### `nool policy registry`
+Policy registries: rule sets kept in a Git repository of rules and vendored into `[aram] policies_path`. A repository declares them as `[[policy.registries]]` in `nool.toml`; a `workspace.toml` above it declares `[[workspace.policy.registries]]`, which makes them required in every repository beneath it. Only workspace registries are enforced at a landing: a change is refused when a required rule is missing, edited or behind, and the refusal names the rule. The lock (`registries.lock` under `policies_path`) records each registry's commit and its files' hashes.
+- `nool policy registry add <NAME> --url <URL> [--ref <ref>] [--path <dir>] [--rules <a,b>] [--json]`: declare a registry in `nool.toml` and sync it. `--ref` defaults to `main`; `--path` is the directory inside the registry holding the rule files; `--rules` takes only those files.
+- `nool policy registry list [--json]`: the registries declared here and in every workspace above, with their locked commit.
+- `nool policy registry sync [<name>] [--json]`: fetch each registry at its locked commit (its ref the first time), vendor and pin its rules, and write the lock.
+- `nool policy registry check [--json]`: offline; exit 1 when a required rule is missing, behind its locked commit, or edited.
+- `nool policy registry update [<name>] [--json]`: move each registry to the commit its ref names now (or the workspace's required commit), then vendor, pin and lock as `sync` does.
+- `nool audit verify` shows which registry commit judged each change; `nool doctor` flags a project behind its lock or with an edited vendored rule.
+
 ### `nool verify-bundle <source>`
 Verify an offline DSSE/in-toto/SLSA evidence bundle without opening `.nool`. `<source>` is a bundle JSON file or an immutable OCI reference (`oci://<registry>/<repository>@sha256:<digest>`; cross-origin credentials require an exact HTTPS origin in the comma-separated `NOOL_OCI_TRUSTED_AUTH_REALMS`).
 - `--trust-root <sha256>` (repeatable): governed SHA-256 fingerprint of an organization trust root.
@@ -612,6 +621,7 @@ Plan and run fleets of sovereign agents over a goal.
 - `nool fleet status [<fleet>] [--json]`: a fleet's pools (capacity, load, draining, how children reach the model), routes and tasks (phase, pool, sandbox, spend and gateway spend, why it stopped). A running fleet is read live; an ended one from `.nool/code/<fleet>/fleet.ndjson`.
 - `nool fleet ctl [--fleet <id>] <command>`: operate a running `nool code` fleet through its loopback control API (token in the run directory's owner-only `control.json`). Commands: `task cancel <task>` (a running child is interrupted; dependents are skipped), `task retry <task>` (interrupt a running child and run it again without using an iteration), `task route <task> <pool>`, `route <task-or-glob>=<pool>`, `pool add <kind[:N][,name=…][,model=tunnel|hub|url:<url>]>`, `pool drain <pool>` (no new children; running ones finish), `pool resize <pool> <N>`. Inside `nool code`, `/fleet status|task …|route …|pool …` sends the same commands.
 - `nool fleet start --builder <b.yaml> --reviewer <r.yaml> --intent "..." [--isolation shared|worktree] [--nodes <scope>]`: builder produces work, cross-vendor reviewer quorum judges it with dynamic quorum. `--isolation worktree` roots the builder's `fs`/`shell` sandboxes and `[harness.sandbox]` write whitelist at its own checkout; `--nodes` files its lease scope (exit 3 on a foreign hold). Quorum approval promotes the branch; a block leaves it as the review surface.
+- `nool fleet trust-sandbox [--revoke]`: trust this repository's `[harness.sandbox]` as it reads now, so fleet runs apply it in full (`net_egress = "allow"`, write paths outside the run's root). Untrusted, a repository's `[harness.sandbox]` may only narrow a fleet builder's jail. Trust is recorded per machine; a change to the section asks again. `--revoke` removes it.
 
 ### `nool persona`
 Create and manage persistent model personas — budget-capped identities.
@@ -719,6 +729,7 @@ Manage account settings, plugins, and billing.
 
 ### `nool login [--hub <url>]`
 Sign in at the organisation's identity provider (device flow) and land the grants its control plane issues for this machine's key. It also binds the key to your login at the hub, which the hub's approval routes require for every decision. `nool propose` renews the grants before they run out.
+- A hub named only by a repository's `nool.toml` gets no credential until you trust it: `nool login --hub <url>`, `hub_url` under `[coordination]` in `~/.nool/config.toml`, or `NOOL_HUB_URL` (CI). Credentials go over HTTPS only (plain http only on loopback), and `hub_token_env` must name a `NOOL_` variable. The billing hub is read only from `NOOL_HUB_URL` or `~/.nool/config.toml`: move a `[billing] hub_url` out of `nool.toml`.
 
 ### `nool audit`
 Produce a compliance report (see §11).

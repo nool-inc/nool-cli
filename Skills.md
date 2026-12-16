@@ -1,6 +1,6 @@
 # Nool Commands Reference
 
-**Version**: 8.0.6
+**Version**: 8.1.0
 
 This document is a command reference for the Nool CLI, organized by skill category. For narrative guidance, see the companion `SKILL.md`.
 
@@ -948,4 +948,4 @@ Claude Code-format skills, hooks and agent definitions, managed for `nool code` 
 
 ---
 
-*Last updated: December 3, 2026 for Nool v8.0.6*
+*Last updated: December 16, 2026 for Nool v8.1.0*

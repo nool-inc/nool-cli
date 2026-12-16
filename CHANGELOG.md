@@ -4,6 +4,47 @@ All notable changes to Nool are documented in this file.
 
 ## [Unreleased]
 
+## [8.1.0] - 2026-12-15
+
+Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v8.1.0
+
+### Added
+- **Policy registries.** Keep your organisation's required rules in one Git repository and require them in every project of a workspace. A change is refused when a required rule is missing, edited or out of date, and the refusal names the rule. Manage them with `nool policy registry add|list|sync|check|update`. `nool audit verify` shows which rule version judged each change, and `nool doctor` flags projects that have fallen behind.
+- **End-to-end hub mode.** `NOOL_HUB_END_TO_END=1` runs a self-hosted hub that never sees your content: topics are encrypted on your team's machines, what an agent plans to change stays there, and routes that would read or run work are refused. To require this from the repository side, set `[bus.topics] encryption = "required"` in `nool.toml`.
+
+### Changed
+- **Upgrade one machine at a time.** 8.1.0 reads a new, tamper-resistant change ID format but keeps writing the one 8.0.x understands, so 8.0.6 and 8.1.0 push to and pull from each other.
+- `nool task finish` on a task with no acceptance criteria tells you how to add them.
+- `nool try` worktrees start with a warm build cache more often, and keep it after a landing.
+
+### Security
+- **Agents can't grant themselves authority.** In `nool code`, a `nool` command that would trust the session's own extensions, sign as you, change permissions or handle credentials is refused. Commands that land, push or upgrade always ask, and commands that run code ask, then run sandboxed.
+- **Agents can't approve their own requests.** Sandboxed commands can no longer reach the session's control channel.
+- **Agent configuration files need your approval.** Changes to `.claude/`, `.mcp.json`, `.codex/`, `.cursor/`, `.gemini/`, `.opencode/` and similar files ask a person in every mode, including full-auto.
+- **More secrets are out of an agent's reach.** Sandboxed commands can't read keychains, GitHub, npm, PyPI or Cargo tokens, coding-agent logins, shell history, password stores or browser profiles.
+- **A cloned repository can't redirect your credentials.** Hub tokens go only to hubs you trust, over HTTPS. **Upgrading:** for a self-hosted hub, run `nool login --hub <url>` once (in CI, set `NOOL_HUB_URL`); `hub_token_env` must name a `NOOL_` variable; move a `[billing] hub_url` from `nool.toml` to `~/.nool/config.toml`.
+- **A cloned repository can only tighten a fleet's sandbox** until you run `nool fleet trust-sandbox`. **Upgrading:** run it once where fleets need network access or write outside their run folder.
+- **Remote and branch names can't be used to inject Git options**, and auto-push remotes named in `nool.toml` need your trust.
+- **Everything you pull is checked.** Changes from a remote, including those arriving through plain Git and history imports, pass the same checks as local ones, and `nool pull` refuses commits that write unexpected files into `.nool/`.
+- **Approvals can't lower their own bar.** A request needs at least what your configuration requires, and a decision counts only for the request it answers.
+- **`nool code acp` denies a permission prompt** unless the client picks one of the allow options it was offered.
+- **File paths are checked the same way on every platform**, and a change can no longer write outside the checkout.
+- **A malformed change can't crash `nool pull`** or exhaust its memory.
+- **Secret scanning catches more key and token formats**, and a stray invalid byte no longer hides a file from it.
+- **Self-hosted hubs:**
+  - The hub refuses to start with a placeholder or short operator token. **Upgrading:** set `NOOL_HUB_BEARER` to at least 32 random characters (`openssl rand -hex 32`).
+  - With NATS, each connection gets only its own repository's topics and its own reply inbox. **Upgrading:** set `NOOL_HUB_NATS_CALLOUT_REPO_IDS` first.
+  - Licence sign-in codes are rate-limited and can't be guessed in parallel.
+  - Replicated repositories whose Nool files are symlinks are refused, and the hub's own secrets no longer reach the commands it runs.
+
+### Fixed
+- `git merge` works with Nool's merge driver when `nool` is installed under a path with spaces or quotes.
+- `nool push` recovers when another writer's history has moved on, instead of stopping.
+- Task handoffs work in repositories that use the newer Git layout.
+- `nool init` in a fresh clone no longer adds a change of its own to your next push.
+- An idle `nool console` uses far less memory: under 80 MB instead of up to 600 MB on a large repository.
+- An interrupted landing no longer leaves a record that `nool doctor` reports as tampering.
+
 ## [8.0.6] - 2026-12-04
 
 Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v8.0.6

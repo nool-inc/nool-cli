@@ -1,7 +1,7 @@
 # Nool CLI Project Guide
 
 **Project**: Nool Operational Continuity Infrastructure  
-**Current Version**: v8.1.0 — synced to the installed `nool` CLI surface.  
+**Current Version**: v8.1.1 — synced to the installed `nool` CLI surface.  
 **Repository Type**: CLI source checkout  
 **MCP Server**: Nool MCP (nool-mcp) — installed locally
 
@@ -643,8 +643,8 @@ nool push origin       # Replicate changes
 ## 📊 Repository State
 
 ### Current Version
-- **Nool**: v8.1.0
-- **Last Updated**: December 16, 2026
+- **Nool**: v8.1.1
+- **Last Updated**: December 23, 2026
 - **Commands Documented**: 46+ with 90+ subcommands
 
 ### When a new Nool version ships

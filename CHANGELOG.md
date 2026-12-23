@@ -4,6 +4,58 @@ All notable changes to Nool are documented in this file.
 
 ## [Unreleased]
 
+## [8.1.1] - 2026-12-23
+
+Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v8.1.1
+
+### Added
+- **See what would have been caught.** `nool backtest` reads any Git repository's history, finds the changes that were later corrected, and shows which of them your policies, an AI reviewer or a command would have stopped, what else they would have stopped, and the cost.
+- **Nool's checks without adopting Nool.** `nool check --base origin/main` judges any branch or pull request by the policies on the branch it merges into, and by an AI reviewer if you name one. It exits 1 when the change is stopped and 2 when it could not be checked.
+- **Policy checks on every pull request.** With the GitHub App, a pull request that wasn't made through Nool gets a `Nool policies` check, judged by the policies on your default branch.
+- **Decisions that know when they've expired.** Record what a change assumes with `nool assume "<statement>"` and tie changes to it with `nool propose --relies-on <id>`. When it turns out false, `nool assume refute <id> --because "<reason>"` lists every landed change that relied on it.
+- **Autonomy earned from outcomes.** `nool autonomy report` shows which changes rarely needed a fix later in your own history, and `nool autonomy check --base origin/main` says whether a pull request is one of them. It is advice: it does not replace a required approval.
+- **Go back after an upgrade.** `nool upgrade` keeps the version it replaces, and `nool upgrade --restore` returns to it. This starts with the first upgrade you run from 8.1.1.
+- **Read tickets without importing them.** `nool task ticket show` and `nool task ticket list` read Jira, GitHub and Linear (Team and Enterprise).
+- **Share proof of one change.** `nool evidence export <change> --format dsse` writes a signed record that anyone can check with `nool verify-bundle`, without your repository. Leave out file paths or keys with `--omit`. To check one later, or with another version of Nool, add `--archived`.
+- **Set the name you go by.** `nool admin team name --set "<name>"` stays on your machine until you add `--share`.
+- **Reads that change nothing.** `nool debug blast-radius --no-catch-up` and `nool query context --no-fetch` answer from what is on your machine, and say when the answer is incomplete.
+- `nool bug link <bug> --fix <change> --repo <repository>` closes a bug that was fixed in another repository, and `nool bug show --json` says where and how long it took.
+- `nool status --json` reports your version, your licence and what happens when it ends. `--check-latest` also looks up the newest release, and is the only part that uses the network.
+- `nool hooks mcp --agent codex` registers Nool's MCP server with Codex. Agents can read approval requests through it, but it has no way to decide one.
+- `nool try new --nodes` and `nool announce intent --target-nodes` take several paths after one flag.
+- `nool lease list` shows active leases, and `nool lease renew <id>` extends one you hold, in every edition.
+- `nool land list` and `nool land show` look back at past landings.
+- `nool findings --no-count` browses findings without affecting how they are ranked.
+
+### Changed
+- **Usage analytics are off until you say yes.** Nool asks once, at a terminal, and never in CI or when `DO_NOT_TRACK` is set. Events go to PostHog in the EU. If you never answered under the old default, nothing is sent. `nool telemetry forget` removes your install id and shows how to have its data deleted.
+- **Rating Nool takes one number.** With analytics on, Nool asks at most every 14 days and only at a terminal. Press Enter to skip.
+- **Approvals need a declared approver.** With no approvers declared, no key counts as one; before, any key did. **Upgrading:** declare your approvers, or set `[attestation] trust_any = true` to keep the old behaviour.
+- **A policy is never skipped silently.** A landing is refused when your edition's policy limit would leave out any of the project's policies, or when two rules share an id. **Upgrading:** remove or merge rules until you are within the limit, or move to an edition that covers them.
+- **A change is tied to a task only when you say so.** With several tasks in progress, name the one it belongs to. **Upgrading:** add `--task <id>` to `nool propose` where your tools relied on the old guess.
+- **`-s` always means `--solidify`.** **Upgrading:** use `-v <severity>` instead of `-s` with `nool bug report`, and `--next <step>` instead of `-s` with `nool thread handoff`. The old form stops with an error.
+- **`nool playbook cost` says unknown when it can't price a step**, instead of $0. **Upgrading:** `usd_per_run` and `usd_per_day` can be `null` in `--json`; check `cost_unknown` first.
+- A refused landing names the rule that refused it, and a landing whose AI reviewer gave no verdict says so and why.
+- A reviewer that runs on Codex uses the model you configured.
+- **`nool code`:** a goal can't finish with undone plan steps or a failing check, and unrelated repository state no longer blocks it. `continue` resumes your last session, and a spent budget waits for you.
+
+### Fixed
+- `nool code` uses the model helpers installed with it. An older copy found first on your `PATH` could send requests without your API key.
+- Several `nool` commands running at once can no longer leave your licence in a state where every command is refused.
+- A landing is checked again when a change landed at the same time removed a file it depends on.
+- `nool hooks uninstall` removes exactly what Nool added and keeps your own settings.
+- A reused justification is marked as reused, and only reused for a related change.
+- A removed acceptance criterion's id is never given to a new one.
+- Approval links work for repository names with special characters.
+- The background daemon no longer keeps its caller's terminal or pipe open.
+
+### Security
+- **Nobody can make themselves an issuer.** Under declared governance, a change is judged by the trusted keys that were in force before it, not by the edited `nool.toml`.
+- **Every upgrade is checked before it is installed.** `nool upgrade` refuses a release that isn't signed by Nool, in every edition. `--skip-verify` now skips only the version check. This starts with the first upgrade you run from 8.1.1.
+- **Dependencies with known vulnerabilities are upgraded**, including the engine that runs your policies. Policies you have already built keep working.
+- **macOS:** commands an agent runs can no longer read your API keys from Nool's own processes.
+- A pulled change can't use a far-future timestamp to win later merges.
+
 ## [8.1.0] - 2026-12-15
 
 Binaries: https://github.com/nool-inc/nool-cli/releases/tag/v8.1.0
